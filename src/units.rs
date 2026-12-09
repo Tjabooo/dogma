@@ -109,7 +109,9 @@ fn units_loop(cfg: Config, state: Arc<Mutex<State>>) {
         let mut err = None;
         for user in [false, true] {
             let scope = if user { "user" } else { "system" };
-            let idx: Vec<usize> = (0..cfg.services.len()).filter(|&i| cfg.services[i].scope == scope).collect();
+            let idx: Vec<usize> = (0..cfg.services.len())
+                .filter(|&i| cfg.services[i].scope == scope)
+                .collect();
             let names: Vec<&str> = idx.iter().map(|&i| cfg.services[i].unit.as_str()).collect();
             match show(
                 user,
@@ -125,8 +127,15 @@ fn units_loop(cfg: Config, state: Arc<Mutex<State>>) {
                         r.pid = m.get("MainPID").and_then(|v| v.parse().ok()).unwrap_or(0);
                         r.restarts = m.get("NRestarts").and_then(|v| v.parse().ok()).unwrap_or(0);
                         r.since = ts(m.get("ActiveEnterTimestamp"));
-                        r.tasks = m.get("TasksCurrent").and_then(|v| v.parse().ok()).filter(|v| *v < u64::MAX / 2);
-                        if let Some(ns) = m.get("CPUUsageNSec").and_then(|v| v.parse::<u64>().ok()).filter(|v| *v < u64::MAX / 2) {
+                        r.tasks = m
+                            .get("TasksCurrent")
+                            .and_then(|v| v.parse().ok())
+                            .filter(|v| *v < u64::MAX / 2);
+                        if let Some(ns) = m
+                            .get("CPUUsageNSec")
+                            .and_then(|v| v.parse::<u64>().ok())
+                            .filter(|v| *v < u64::MAX / 2)
+                        {
                             let key = format!("{scope}/{}", cfg.services[*i].unit);
                             let now = Instant::now();
                             if let Some((pns, pat)) = prev_cpu.get(&key) {
@@ -150,11 +159,26 @@ fn units_loop(cfg: Config, state: Arc<Mutex<State>>) {
         let mut timers: Vec<TimerStat> = vec![TimerStat::default(); cfg.timers.len()];
         for user in [false, true] {
             let scope = if user { "user" } else { "system" };
-            let idx: Vec<usize> = (0..cfg.timers.len()).filter(|&i| cfg.timers[i].scope == scope).collect();
+            let idx: Vec<usize> = (0..cfg.timers.len())
+                .filter(|&i| cfg.timers[i].scope == scope)
+                .collect();
             let names: Vec<&str> = idx.iter().map(|&i| cfg.timers[i].unit.as_str()).collect();
-            let Ok(maps) = show(user, &names, "Id,LoadState,NextElapseUSecRealtime,NextElapseUSecMonotonic,LastTriggerUSec,Unit") else { continue };
-            let svcs: Vec<String> = maps.iter().map(|m| m.get("Unit").cloned().unwrap_or_default()).collect();
-            let svc_refs: Vec<&str> = svcs.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
+            let Ok(maps) = show(
+                user,
+                &names,
+                "Id,LoadState,NextElapseUSecRealtime,NextElapseUSecMonotonic,LastTriggerUSec,Unit",
+            ) else {
+                continue;
+            };
+            let svcs: Vec<String> = maps
+                .iter()
+                .map(|m| m.get("Unit").cloned().unwrap_or_default())
+                .collect();
+            let svc_refs: Vec<&str> = svcs
+                .iter()
+                .map(String::as_str)
+                .filter(|s| !s.is_empty())
+                .collect();
             let results = show(user, &svc_refs, "Id,Result,ActiveState").unwrap_or_default();
             for (i, m) in idx.iter().zip(&maps) {
                 let t = &mut timers[*i];
@@ -168,7 +192,9 @@ fn units_loop(cfg: Config, state: Arc<Mutex<State>>) {
                 let svc = m.get("Unit").cloned().unwrap_or_default();
                 if let Some(r) = results.iter().find(|r| r.get("Id") == Some(&svc)) {
                     t.result = r.get("Result").cloned().unwrap_or_default();
-                    t.running = r.get("ActiveState").is_some_and(|s| s == "activating" || s == "active");
+                    t.running = r
+                        .get("ActiveState")
+                        .is_some_and(|s| s == "activating" || s == "active");
                 }
             }
         }
@@ -178,7 +204,11 @@ fn units_loop(cfg: Config, state: Arc<Mutex<State>>) {
             cfg.ports
                 .iter()
                 .map(|p| {
-                    let mut peers: Vec<&String> = conns.iter().filter(|(lp, _)| *lp == p.port).map(|(_, r)| r).collect();
+                    let mut peers: Vec<&String> = conns
+                        .iter()
+                        .filter(|(lp, _)| *lp == p.port)
+                        .map(|(_, r)| r)
+                        .collect();
                     peers.sort();
                     peers.dedup();
                     (p.label.clone(), peers.len() as u32)
@@ -222,14 +252,23 @@ fn cgroup_anon(cg: &str) -> Option<u64> {
 fn established() -> Vec<(u16, String)> {
     let mut out = Vec::new();
     for f in ["/proc/net/tcp", "/proc/net/tcp6"] {
-        let Ok(text) = fs::read_to_string(f) else { continue };
+        let Ok(text) = fs::read_to_string(f) else {
+            continue;
+        };
         for line in text.lines().skip(1) {
             let p: Vec<&str> = line.split_whitespace().collect();
             if p.len() < 4 || p[3] != "01" {
                 continue;
             }
-            let lport = p[1].rsplit(':').next().and_then(|h| u16::from_str_radix(h, 16).ok()).unwrap_or(0);
-            let raddr = p[2].rsplit_once(':').map(|(a, _)| a.to_string()).unwrap_or_default();
+            let lport = p[1]
+                .rsplit(':')
+                .next()
+                .and_then(|h| u16::from_str_radix(h, 16).ok())
+                .unwrap_or(0);
+            let raddr = p[2]
+                .rsplit_once(':')
+                .map(|(a, _)| a.to_string())
+                .unwrap_or_default();
             out.push((lport, raddr));
         }
     }
@@ -242,14 +281,22 @@ fn gpu_loop(cfg: Config, state: Arc<Mutex<State>>) {
         return;
     }
     let nvidia = mode == "nvidia" || (mode == "auto" && which("nvidia-smi"));
-    let amd = if !nvidia && (mode == "auto" || mode == "amd") { amd_card() } else { None };
+    let amd = if !nvidia && (mode == "auto" || mode == "amd") {
+        amd_card()
+    } else {
+        None
+    };
     if !nvidia && amd.is_none() {
         return;
     }
     let mut hist = std::collections::VecDeque::new();
     loop {
         let started = Instant::now();
-        let g = if nvidia { nvidia_sample() } else { amd.as_deref().map_or(Err("no amdgpu".into()), amd_sample) };
+        let g = if nvidia {
+            nvidia_sample()
+        } else {
+            amd.as_deref().map_or(Err("no amdgpu".into()), amd_sample)
+        };
         let mut st = state.lock().unwrap();
         match g {
             Ok(mut g) => {
@@ -283,7 +330,11 @@ fn nvidia_sample() -> Result<Gpu, String> {
     let f: Vec<&str> = line.split(',').map(str::trim).collect();
     let n = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok());
     Ok(Gpu {
-        name: f.first().unwrap_or(&"GPU").replace("NVIDIA GeForce ", "").replace("NVIDIA ", ""),
+        name: f
+            .first()
+            .unwrap_or(&"GPU")
+            .replace("NVIDIA GeForce ", "")
+            .replace("NVIDIA ", ""),
         util: n(1).unwrap_or(0.0),
         enc: n(2),
         dec: n(3),
@@ -307,7 +358,10 @@ fn amd_card() -> Option<String> {
             continue;
         }
         let dev = e.path().join("device");
-        let Some(total) = fs::read_to_string(dev.join("mem_info_vram_total")).ok().and_then(|s| s.trim().parse::<u64>().ok()) else {
+        let Some(total) = fs::read_to_string(dev.join("mem_info_vram_total"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+        else {
             continue;
         };
         if best.as_ref().is_none_or(|b| total > b.0) {
@@ -318,7 +372,11 @@ fn amd_card() -> Option<String> {
 }
 
 fn amd_sample(dev: &str) -> Result<Gpu, String> {
-    let rd = |f: &str| fs::read_to_string(format!("{dev}/{f}")).ok().and_then(|s| s.trim().parse::<f64>().ok());
+    let rd = |f: &str| {
+        fs::read_to_string(format!("{dev}/{f}"))
+            .ok()
+            .and_then(|s| s.trim().parse::<f64>().ok())
+    };
     let mut g = Gpu {
         name: "AMD GPU".into(),
         util: rd("gpu_busy_percent").ok_or("amdgpu: gpu_busy_percent unreadable")?,
@@ -326,11 +384,21 @@ fn amd_sample(dev: &str) -> Result<Gpu, String> {
         mem_total: rd("mem_info_vram_total").unwrap_or(0.0) as u64,
         ..Default::default()
     };
-    if let Some(hw) = fs::read_dir(format!("{dev}/hwmon")).ok().and_then(|mut r| r.next()).and_then(|e| e.ok()) {
+    if let Some(hw) = fs::read_dir(format!("{dev}/hwmon"))
+        .ok()
+        .and_then(|mut r| r.next())
+        .and_then(|e| e.ok())
+    {
         let p = hw.path();
-        let rd = |f: &str| fs::read_to_string(p.join(f)).ok().and_then(|s| s.trim().parse::<f64>().ok());
+        let rd = |f: &str| {
+            fs::read_to_string(p.join(f))
+                .ok()
+                .and_then(|s| s.trim().parse::<f64>().ok())
+        };
         g.temp = rd("temp1_input").map(|v| v / 1000.0);
-        g.power = rd("power1_average").or_else(|| rd("power1_input")).map(|v| v / 1e6);
+        g.power = rd("power1_average")
+            .or_else(|| rd("power1_input"))
+            .map(|v| v / 1e6);
         g.power_limit = rd("power1_cap").map(|v| v / 1e6);
         g.clock = rd("freq1_input").map(|v| v / 1e6);
     }
@@ -342,7 +410,10 @@ fn slow_loop(cfg: Config, state: Arc<Mutex<State>>) {
     loop {
         let started = Instant::now();
         let docker = if has_docker {
-            match run("docker", &["ps", "-a", "--format", "{{.Names}}\t{{.Status}}"]) {
+            match run(
+                "docker",
+                &["ps", "-a", "--format", "{{.Names}}\t{{.Status}}"],
+            ) {
                 Ok(t) => Some(
                     t.lines()
                         .filter_map(|l| l.split_once('\t'))
@@ -356,7 +427,18 @@ fn slow_loop(cfg: Config, state: Arc<Mutex<State>>) {
         };
         let mut journal = Vec::new();
         for user in [false, true] {
-            let mut args = vec!["-p", "3", "--since", "-12h", "-n", "40", "-o", "json", "--no-pager", "-q"];
+            let mut args = vec![
+                "-p",
+                "3",
+                "--since",
+                "-12h",
+                "-n",
+                "40",
+                "-o",
+                "json",
+                "--no-pager",
+                "-q",
+            ];
             if user {
                 args.insert(0, "--user");
             }
@@ -392,14 +474,22 @@ fn journal_line(line: &str) -> Option<JournalLine> {
         .unwrap_or_else(|| "kernel".into());
     let unit = unit.trim_end_matches(".service").to_string();
     let prio = s("PRIORITY").and_then(|p| p.parse().ok()).unwrap_or(3);
-    Some(JournalLine { at, unit, msg: msg.replace(['\n', '\r', '\t'], " "), prio })
+    Some(JournalLine {
+        at,
+        unit,
+        msg: msg.replace(['\n', '\r', '\t'], " "),
+        prio,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn spans() {
-        assert_eq!(super::span("1d 1h 36min 27.5s"), Some(86400.0 + 3600.0 + 36.0 * 60.0 + 27.5));
+        assert_eq!(
+            super::span("1d 1h 36min 27.5s"),
+            Some(86400.0 + 3600.0 + 36.0 * 60.0 + 27.5)
+        );
         assert_eq!(super::span(""), None);
         assert_eq!(super::span("5x"), None);
     }

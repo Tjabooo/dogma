@@ -27,7 +27,13 @@ pub fn rate(n: f64) -> String {
 /// Megabit per second, how links and VPN servers are sized.
 pub fn mbit(bytes_per_s: f64) -> String {
     let m = bytes_per_s * 8.0 / 1e6;
-    if m >= 100.0 { format!("{m:.0} Mb/s") } else if m >= 10.0 { format!("{m:.1} Mb/s") } else { format!("{m:.2} Mb/s") }
+    if m >= 100.0 {
+        format!("{m:.0} Mb/s")
+    } else if m >= 10.0 {
+        format!("{m:.1} Mb/s")
+    } else {
+        format!("{m:.2} Mb/s")
+    }
 }
 
 pub fn dur(secs: f64) -> String {
@@ -75,7 +81,11 @@ pub fn local(ts: i64) -> (i32, u32, u32, u32, u32, u32) {
 pub fn stamp(ts: i64) -> String {
     let (_, mo, d, h, m, _) = local(ts);
     let (_, tmo, td, ..) = local(now());
-    if (mo, d) == (tmo, td) { format!("{h:02}:{m:02}") } else { format!("{mo:02}-{d:02} {h:02}:{m:02}") }
+    if (mo, d) == (tmo, td) {
+        format!("{h:02}:{m:02}")
+    } else {
+        format!("{mo:02}-{d:02} {h:02}:{m:02}")
+    }
 }
 
 pub fn clock() -> String {

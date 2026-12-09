@@ -3,7 +3,8 @@
 
 use crate::config::{Config, Qbit};
 use crate::state::{
-    DnsStat, LilinLoad, LilinStat, LilinSummary, Probe, QbitStat, State, Torrent, TunnelStat, VpnStatus, push,
+    DnsStat, LilinLoad, LilinStat, LilinSummary, Probe, QbitStat, State, Torrent, TunnelStat,
+    VpnStatus, push,
 };
 use std::collections::BTreeMap;
 use std::net::UdpSocket;
@@ -39,7 +40,12 @@ fn get(a: &ureq::Agent, url: &str, headers: &[(&str, &str)]) -> Result<(u16, Str
     }
     let mut resp = req.call().map_err(short_err)?;
     let code = resp.status().as_u16();
-    let body = resp.body_mut().with_config().limit(8 << 20).read_to_string().map_err(short_err)?;
+    let body = resp
+        .body_mut()
+        .with_config()
+        .limit(8 << 20)
+        .read_to_string()
+        .map_err(short_err)?;
     Ok((code, body))
 }
 
@@ -65,9 +71,14 @@ fn api_loop(cfg: Config, state: Arc<Mutex<State>>) {
         let mut lilin_err = None;
         if let Some(l) = &cfg.lilin {
             let base = l.url.trim_end_matches('/');
-            let headers: Vec<(&str, &str)> = lilin_token.as_deref().map(|t| vec![("x-lilin-token", t)]).unwrap_or_default();
+            let headers: Vec<(&str, &str)> = lilin_token
+                .as_deref()
+                .map(|t| vec![("x-lilin-token", t)])
+                .unwrap_or_default();
             let load = match get(&a, &format!("{base}/api/house/load"), &headers) {
-                Ok((200, body)) => serde_json::from_str::<LilinLoad>(&body).map_err(|e| format!("load: {e}")),
+                Ok((200, body)) => {
+                    serde_json::from_str::<LilinLoad>(&body).map_err(|e| format!("load: {e}"))
+                }
                 Ok((403, _)) => Err("house API: not allowed (token?)".into()),
                 Ok((code, _)) => Err(format!("house API: HTTP {code}")),
                 Err(e) => Err(e),
@@ -80,10 +91,16 @@ fn api_loop(cfg: Config, state: Arc<Mutex<State>>) {
             }
             match load {
                 Ok(ld) => {
-                    lilin = Some(LilinStat { load: Some(ld), summary: summary.clone() });
+                    lilin = Some(LilinStat {
+                        load: Some(ld),
+                        summary: summary.clone(),
+                    });
                 }
                 Err(e) => {
-                    lilin = Some(LilinStat { load: None, summary: summary.clone() });
+                    lilin = Some(LilinStat {
+                        load: None,
+                        summary: summary.clone(),
+                    });
                     lilin_err = Some(e);
                 }
             }
@@ -146,7 +163,12 @@ fn api_loop(cfg: Config, state: Arc<Mutex<State>>) {
             let label = d.label.clone().unwrap_or_else(|| "dns".into());
             let r = dns_probe(&d.server, &d.name);
             let ms = r.as_ref().map(|m| *m).unwrap_or(0.0);
-            dns = Some(DnsStat { label, ok: r.is_ok(), ms, err: r.err() });
+            dns = Some(DnsStat {
+                label,
+                ok: r.is_ok(),
+                ms,
+                err: r.err(),
+            });
         }
 
         {
@@ -189,9 +211,15 @@ fn body_counter(body: &str, name: &str) -> f64 {
 
 fn parse_cloudflared(body: &str) -> TunnelStat {
     let mut edges = Vec::new();
-    for l in body.lines().filter(|l| l.starts_with("cloudflared_tunnel_server_locations{")) {
+    for l in body
+        .lines()
+        .filter(|l| l.starts_with("cloudflared_tunnel_server_locations{"))
+    {
         if l.ends_with(" 1")
-            && let Some(loc) = l.split("edge_location=\"").nth(1).and_then(|r| r.split('"').next())
+            && let Some(loc) = l
+                .split("edge_location=\"")
+                .nth(1)
+                .and_then(|r| r.split('"').next())
         {
             edges.push(loc.to_string());
         }
@@ -216,7 +244,13 @@ struct QbitClient {
 
 impl QbitClient {
     fn new(cfg: Qbit) -> Self {
-        QbitClient { cfg, sid: None, last_login: None, blocked_until: None, last_err: None }
+        QbitClient {
+            cfg,
+            sid: None,
+            last_login: None,
+            blocked_until: None,
+            last_err: None,
+        }
     }
 
     /// Logs in at most once a minute, and backs off for 10 minutes after a refusal: qBittorrent bans
@@ -225,9 +259,15 @@ impl QbitClient {
         if let Some(until) = self.blocked_until
             && Instant::now() < until
         {
-            return Err(self.last_err.clone().unwrap_or_else(|| "qBittorrent login paused".into()));
+            return Err(self
+                .last_err
+                .clone()
+                .unwrap_or_else(|| "qBittorrent login paused".into()));
         }
-        if self.last_login.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+        if self
+            .last_login
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+        {
             return Err("qBittorrent: session refused, retrying in a minute".into());
         }
         self.last_login = Some(Instant::now());
@@ -248,8 +288,15 @@ impl QbitClient {
             .filter_map(|h| h.to_str().ok())
             .find_map(|c| c.split(';').next().map(str::to_string));
         let text = resp.body_mut().read_to_string().unwrap_or_default();
-        if code == 403 || !(200..300).contains(&code) || text.trim().to_ascii_lowercase().starts_with("fails") {
-            let e = if code == 403 { "qBittorrent: login banned (too many failures)".to_string() } else { "qBittorrent: wrong user/password".to_string() };
+        if code == 403
+            || !(200..300).contains(&code)
+            || text.trim().to_ascii_lowercase().starts_with("fails")
+        {
+            let e = if code == 403 {
+                "qBittorrent: login banned (too many failures)".to_string()
+            } else {
+                "qBittorrent: wrong user/password".to_string()
+            };
             self.blocked_until = Some(Instant::now() + Duration::from_secs(600));
             self.last_err = Some(e.clone());
             return Err(e);
@@ -263,7 +310,11 @@ impl QbitClient {
         let base = self.cfg.url.trim_end_matches('/').to_string();
         for attempt in 0..2 {
             let cookie = self.sid.clone().unwrap_or_default();
-            let (code, body) = get(a, &format!("{base}{path}"), &[("Cookie", &cookie), ("Referer", &base)])?;
+            let (code, body) = get(
+                a,
+                &format!("{base}{path}"),
+                &[("Cookie", &cookie), ("Referer", &base)],
+            )?;
             if code == 200 {
                 return Ok(body);
             }
@@ -277,15 +328,20 @@ impl QbitClient {
     }
 
     fn sample(&mut self, a: &ureq::Agent) -> Result<QbitStat, String> {
-        let info: serde_json::Value =
-            serde_json::from_str(&self.call(a, "/api/v2/transfer/info")?).map_err(|e| e.to_string())?;
+        let info: serde_json::Value = serde_json::from_str(&self.call(a, "/api/v2/transfer/info")?)
+            .map_err(|e| e.to_string())?;
         let all: Vec<serde_json::Value> =
-            serde_json::from_str(&self.call(a, "/api/v2/torrents/info")?).map_err(|e| e.to_string())?;
+            serde_json::from_str(&self.call(a, "/api/v2/torrents/info")?)
+                .map_err(|e| e.to_string())?;
         let f = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0);
         let mut counts = BTreeMap::new();
         let mut torrents = Vec::new();
         for t in &all {
-            let state = t.get("state").and_then(|s| s.as_str()).unwrap_or("").to_string();
+            let state = t
+                .get("state")
+                .and_then(|s| s.as_str())
+                .unwrap_or("")
+                .to_string();
             let bucket = match state.as_str() {
                 "downloading" | "forcedDL" | "metaDL" | "forcedMetaDL" => "downloading",
                 "stalledDL" => "stalled",
@@ -298,10 +354,16 @@ impl QbitClient {
                 _ => "other",
             };
             *counts.entry(bucket.to_string()).or_insert(0) += 1;
-            let active = f(t, "dlspeed") > 0.0 || f(t, "upspeed") > 0.0 || matches!(bucket, "downloading" | "stalled" | "error" | "checking");
+            let active = f(t, "dlspeed") > 0.0
+                || f(t, "upspeed") > 0.0
+                || matches!(bucket, "downloading" | "stalled" | "error" | "checking");
             if active {
                 torrents.push(Torrent {
-                    name: t.get("name").and_then(|s| s.as_str()).unwrap_or("?").to_string(),
+                    name: t
+                        .get("name")
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("?")
+                        .to_string(),
                     progress: f(t, "progress"),
                     dl: f(t, "dlspeed"),
                     up: f(t, "upspeed"),
@@ -316,7 +378,11 @@ impl QbitClient {
             up: f(&info, "up_info_speed"),
             dl_total: f(&info, "dl_info_data") as u64,
             up_total: f(&info, "up_info_data") as u64,
-            status: info.get("connection_status").and_then(|s| s.as_str()).unwrap_or("?").to_string(),
+            status: info
+                .get("connection_status")
+                .and_then(|s| s.as_str())
+                .unwrap_or("?")
+                .to_string(),
             dht: f(&info, "dht_nodes") as u64,
             torrents,
             counts,
@@ -326,7 +392,12 @@ impl QbitClient {
 
 /// One A query over UDP; returns the round trip in ms.
 fn dns_probe(server: &str, name: &str) -> Result<f64, String> {
-    let sock = UdpSocket::bind(if server.starts_with('[') { "[::]:0" } else { "0.0.0.0:0" }).map_err(|e| e.to_string())?;
+    let sock = UdpSocket::bind(if server.starts_with('[') {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    })
+    .map_err(|e| e.to_string())?;
     sock.set_read_timeout(Some(Duration::from_secs(2))).ok();
     let id: u16 = (Instant::now().elapsed().subsec_nanos() as u16) ^ (std::process::id() as u16);
     let mut q = Vec::with_capacity(64);
@@ -361,7 +432,11 @@ fn probe_loop(cfg: Config, state: Arc<Mutex<State>>, public: bool) {
         let started = Instant::now();
         let mut results: Vec<Option<Probe>> = Vec::new();
         for s in &cfg.services {
-            let url = if public { s.public.as_ref() } else { s.probe.as_ref() };
+            let url = if public {
+                s.public.as_ref()
+            } else {
+                s.probe.as_ref()
+            };
             results.push(url.map(|u| probe(&a, u)));
         }
         {
@@ -387,9 +462,19 @@ fn probe(a: &ureq::Agent, url: &str) -> Probe {
         Ok(resp) => {
             let code = resp.status().as_u16();
             // Cloudflare's own error pages (502/530 when the tunnel or origin is down) count as down.
-            Probe { ok: code < 500, code, ms: t.elapsed().as_secs_f64() * 1000.0, err: None }
+            Probe {
+                ok: code < 500,
+                code,
+                ms: t.elapsed().as_secs_f64() * 1000.0,
+                err: None,
+            }
         }
-        Err(e) => Probe { ok: false, code: 0, ms: t.elapsed().as_secs_f64() * 1000.0, err: Some(short_err(e)) },
+        Err(e) => Probe {
+            ok: false,
+            code: 0,
+            ms: t.elapsed().as_secs_f64() * 1000.0,
+            err: Some(short_err(e)),
+        },
     }
 }
 
@@ -407,6 +492,9 @@ cloudflared_tunnel_server_locations{connection_id=\"0\",edge_location=\"arn04\"}
         assert_eq!(t.connections, 4);
         assert_eq!(t.total, 113391.0);
         assert_eq!(t.edges, vec!["arn02"]);
-        assert_eq!(body_counter(body, "cloudflared_tunnel_request_errors"), 2122.0);
+        assert_eq!(
+            body_counter(body, "cloudflared_tunnel_request_errors"),
+            2122.0
+        );
     }
 }

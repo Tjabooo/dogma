@@ -218,7 +218,10 @@ pub fn load(path: &Path) -> Result<Config, String> {
     }
     for s in &cfg.services {
         if s.scope != "system" && s.scope != "user" {
-            return Err(format!("service {}: scope must be \"system\" or \"user\"", s.name));
+            return Err(format!(
+                "service {}: scope must be \"system\" or \"user\"",
+                s.name
+            ));
         }
     }
     Ok(cfg)
@@ -248,7 +251,9 @@ pub fn env_value(text: &str, key: &str) -> Option<String> {
     for line in text.lines() {
         let line = line.trim_start();
         let line = line.strip_prefix("export ").unwrap_or(line);
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         if k.trim() != key {
             continue;
         }

@@ -50,7 +50,13 @@ impl Pal {
 
     /// Low -> high: deep green, green, teal, amber, red.
     pub fn grad(&self, f: f64) -> Color {
-        let stops = [(0.0, self.deep), (0.35, self.accent), (0.6, self.accent2), (0.8, self.warn), (1.0, self.bad)];
+        let stops = [
+            (0.0, self.deep),
+            (0.35, self.accent),
+            (0.6, self.accent2),
+            (0.8, self.warn),
+            (1.0, self.bad),
+        ];
         let f = f.clamp(0.0, 1.0);
         for w in stops.windows(2) {
             let ((a, ca), (b, cb)) = (w[0], w[1]);
@@ -64,14 +70,19 @@ impl Pal {
     /// Calm gradient for traffic graphs (no red: lots of traffic isn't a problem).
     pub fn cool(&self, f: f64) -> Color {
         let f = f.clamp(0.0, 1.0);
-        if f < 0.5 { mix(self.deep, self.accent, f * 2.0) } else { mix(self.accent, self.accent2, (f - 0.5) * 2.0) }
+        if f < 0.5 {
+            mix(self.deep, self.accent, f * 2.0)
+        } else {
+            mix(self.accent, self.accent2, (f - 0.5) * 2.0)
+        }
     }
 }
 
 fn mix(a: Color, b: Color, t: f64) -> Color {
     match (a, b) {
         (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) => {
-            let l = |x: u8, y: u8| (x as f64 + (y as f64 - x as f64) * t.clamp(0.0, 1.0)).round() as u8;
+            let l =
+                |x: u8, y: u8| (x as f64 + (y as f64 - x as f64) * t.clamp(0.0, 1.0)).round() as u8;
             Color::Rgb(l(r1, r2), l(g1, g2), l(b1, b2))
         }
         _ => a,
@@ -97,7 +108,13 @@ impl Ui {
         if !cfg.services.is_empty() {
             table.select(Some(0));
         }
-        Ui { pal: Pal::new(&cfg.theme), table, msg: None, pending: None, help: false }
+        Ui {
+            pal: Pal::new(&cfg.theme),
+            table,
+            msg: None,
+            pending: None,
+            help: false,
+        }
     }
     pub fn say(&mut self, text: impl Into<String>, bad: bool) {
         self.msg = Some((text.into(), Instant::now(), bad));
@@ -138,16 +155,28 @@ impl Widget for Graph<'_> {
         const BITS: [[u32; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
         for cy in 0..area.height as usize {
             // rows counted from the baseline
-            let row_from_base = if self.invert { cy } else { area.height as usize - 1 - cy };
+            let row_from_base = if self.invert {
+                cy
+            } else {
+                area.height as usize - 1 - cy
+            };
             let frac = (row_from_base as f64 + 0.5) / area.height as f64;
-            let color = if self.cool { self.pal.cool(frac) } else { self.pal.grad(frac) };
+            let color = if self.cool {
+                self.pal.cool(frac)
+            } else {
+                self.pal.grad(frac)
+            };
             for cx in 0..area.width as usize {
                 let mut bits = 0u32;
                 for (sc, col_bits) in BITS.iter().enumerate() {
                     let h = heights[cx * 2 + sc];
                     for (dr, bit) in col_bits.iter().enumerate() {
                         // dot index from the baseline
-                        let d = if self.invert { row_from_base * 4 + dr } else { row_from_base * 4 + (3 - dr) };
+                        let d = if self.invert {
+                            row_from_base * 4 + dr
+                        } else {
+                            row_from_base * 4 + (3 - dr)
+                        };
                         if d < h {
                             bits |= bit;
                         }
@@ -156,15 +185,33 @@ impl Widget for Graph<'_> {
                 if bits != 0
                     && let Some(cell) = buf.cell_mut((area.x + cx as u16, area.y + cy as u16))
                 {
-                    cell.set_char(char::from_u32(0x2800 + bits).unwrap_or(' ')).set_fg(color);
+                    cell.set_char(char::from_u32(0x2800 + bits).unwrap_or(' '))
+                        .set_fg(color);
                 }
             }
         }
     }
 }
 
-fn graph(f: &mut Frame, area: Rect, data: &VecDeque<f64>, max: f64, invert: bool, pal: Pal, cool: bool) {
-    f.render_widget(Graph { data, max, invert, pal, cool }, area);
+fn graph(
+    f: &mut Frame,
+    area: Rect,
+    data: &VecDeque<f64>,
+    max: f64,
+    invert: bool,
+    pal: Pal,
+    cool: bool,
+) {
+    f.render_widget(
+        Graph {
+            data,
+            max,
+            invert,
+            pal,
+            cool,
+        },
+        area,
+    );
 }
 
 /// Percent graph that zooms in when everything is quiet (top = the next step above the visible peak),
@@ -172,21 +219,38 @@ fn graph(f: &mut Frame, area: Rect, data: &VecDeque<f64>, max: f64, invert: bool
 fn pct_graph(f: &mut Frame, area: Rect, data: &VecDeque<f64>, pal: Pal) {
     let visible = (area.width as usize * 2).min(data.len());
     let peak = data.iter().rev().take(visible).copied().fold(0.0, f64::max);
-    let top = [10.0, 25.0, 50.0, 100.0].into_iter().find(|t| peak <= *t * 0.9).unwrap_or(100.0);
+    let top = [10.0, 25.0, 50.0, 100.0]
+        .into_iter()
+        .find(|t| peak <= *t * 0.9)
+        .unwrap_or(100.0);
     graph(f, area, data, top, false, pal, false);
     if top < 100.0 && area.height >= 2 && area.width >= 6 {
-        f.render_widget(Paragraph::new(s(format!("{top:.0}%"), pal.muted)), Rect { width: 4, height: 1, ..area });
+        f.render_widget(
+            Paragraph::new(s(format!("{top:.0}%"), pal.muted)),
+            Rect {
+                width: 4,
+                height: 1,
+                ..area
+            },
+        );
     }
 }
 
 /// btop-style meter: ■ per cell, gradient along the bar, rest dimmed.
 fn meter(width: usize, frac: f64, pal: Pal) -> Vec<Span<'static>> {
-    let frac = if frac.is_finite() { frac.clamp(0.0, 1.0) } else { 0.0 };
+    let frac = if frac.is_finite() {
+        frac.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let filled = (frac * width as f64).round() as usize;
     let mut out = Vec::with_capacity(width);
     for i in 0..width {
         if i < filled {
-            out.push(Span::styled("■", Style::new().fg(pal.grad((i as f64 + 0.5) / width as f64))));
+            out.push(Span::styled(
+                "■",
+                Style::new().fg(pal.grad((i as f64 + 0.5) / width as f64)),
+            ));
         } else {
             out.push(Span::styled("■", Style::new().fg(pal.line)));
         }
@@ -200,7 +264,10 @@ fn boxed<'a>(title: &str, right: Vec<Span<'a>>, pal: Pal) -> Block<'a> {
         .border_style(Style::new().fg(pal.line))
         .title_top(Line::from(vec![
             Span::styled("┤", Style::new().fg(pal.line)),
-            Span::styled(title.to_string(), Style::new().fg(pal.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                title.to_string(),
+                Style::new().fg(pal.accent).add_modifier(Modifier::BOLD),
+            ),
             Span::styled("├", Style::new().fg(pal.line)),
         ]));
     if !right.is_empty() {
@@ -243,7 +310,12 @@ pub fn draw(f: &mut Frame, st: &State, cfg: &Config, ui: &mut Ui) {
     let low_h = 12;
     let bottom_h = 10;
     let with_bottom = room >= top_h + low_h + bottom_h + svc_rows.min(10);
-    let mut rows = vec![Constraint::Length(1), Constraint::Length(top_h), Constraint::Min(6), Constraint::Length(low_h)];
+    let mut rows = vec![
+        Constraint::Length(1),
+        Constraint::Length(top_h),
+        Constraint::Min(6),
+        Constraint::Length(low_h),
+    ];
     if with_bottom {
         rows.push(Constraint::Length(bottom_h));
     }
@@ -252,22 +324,38 @@ pub fn draw(f: &mut Frame, st: &State, cfg: &Config, ui: &mut Ui) {
 
     header(f, r[0], st, cfg, pal);
 
-    let top = Layout::horizontal([Constraint::Percentage(44), Constraint::Percentage(26), Constraint::Percentage(30)]).split(r[1]);
+    let top = Layout::horizontal([
+        Constraint::Percentage(44),
+        Constraint::Percentage(26),
+        Constraint::Percentage(30),
+    ])
+    .split(r[1]);
     cpu_box(f, top[0], st, pal);
     mem_box(f, top[1], st, pal);
     gpu_box(f, top[2], st, pal);
 
-    let mid = Layout::horizontal([Constraint::Percentage(62), Constraint::Percentage(38)]).split(r[2]);
+    let mid =
+        Layout::horizontal([Constraint::Percentage(62), Constraint::Percentage(38)]).split(r[2]);
     services_box(f, mid[0], st, cfg, ui);
     net_box(f, mid[1], st, cfg, pal);
 
-    let low = Layout::horizontal([Constraint::Percentage(44), Constraint::Percentage(31), Constraint::Percentage(25)]).split(r[3]);
+    let low = Layout::horizontal([
+        Constraint::Percentage(44),
+        Constraint::Percentage(31),
+        Constraint::Percentage(25),
+    ])
+    .split(r[3]);
     lilin_box(f, low[0], st, cfg, pal);
     torrent_box(f, low[1], st, cfg, pal);
     disks_box(f, low[2], st, pal);
 
     if with_bottom {
-        let bot = Layout::horizontal([Constraint::Percentage(28), Constraint::Percentage(30), Constraint::Percentage(42)]).split(r[4]);
+        let bot = Layout::horizontal([
+            Constraint::Percentage(28),
+            Constraint::Percentage(30),
+            Constraint::Percentage(42),
+        ])
+        .split(r[4]);
         timers_box(f, bot[0], st, cfg, pal);
         procs_box(f, bot[1], st, pal);
         journal_box(f, bot[2], st, pal);
@@ -286,31 +374,51 @@ fn header(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
         b(format!(" ◆ {} ", cfg.title), pal.accent),
         s(format!(" up {} ", dur(sys.uptime)), pal.sub),
         s(" load ", pal.muted),
-        s(format!("{:.2} {:.2} {:.2}", sys.load[0], sys.load[1], sys.load[2]), pal.text),
+        s(
+            format!("{:.2} {:.2} {:.2}", sys.load[0], sys.load[1], sys.load[2]),
+            pal.text,
+        ),
         s(format!("  {} tasks", sys.tasks), pal.muted),
         s("  │ ", pal.line),
     ];
     if total > 0 {
         l.push(dot(Some(up == total), pal));
-        l.push(s(format!(" services {up}/{total}  "), if up == total { pal.text } else { pal.bad }));
+        l.push(s(
+            format!(" services {up}/{total}  "),
+            if up == total { pal.text } else { pal.bad },
+        ));
     }
     if let Some(t) = &st.tunnel {
         let ok = t.connections >= t.expected;
         l.push(dot(Some(t.connections > 0), pal));
-        l.push(s(format!(" tunnel {}/{}  ", t.connections, t.expected), if ok { pal.text } else { pal.warn }));
+        l.push(s(
+            format!(" tunnel {}/{}  ", t.connections, t.expected),
+            if ok { pal.text } else { pal.warn },
+        ));
     } else if cfg.cloudflared.is_some() {
         l.push(dot(Some(false), pal));
         l.push(s(" tunnel ?  ", pal.bad));
     }
     if let Some(v) = &st.vpn {
-        let name = v.server_load.as_ref().and_then(|l| l.server.clone()).unwrap_or_else(|| "vpn".into());
+        let name = v
+            .server_load
+            .as_ref()
+            .and_then(|l| l.server.clone())
+            .unwrap_or_else(|| "vpn".into());
         l.push(dot(Some(v.ok), pal));
-        l.push(s(format!(" vpn {name}  "), if v.ok { pal.text } else { pal.bad }));
+        l.push(s(
+            format!(" vpn {name}  "),
+            if v.ok { pal.text } else { pal.bad },
+        ));
     }
     if let Some(d) = &st.dns {
         l.push(dot(Some(d.ok), pal));
         l.push(s(
-            if d.ok { format!(" {} {:.1}ms  ", d.label, d.ms) } else { format!(" {} down  ", d.label) },
+            if d.ok {
+                format!(" {} {:.1}ms  ", d.label, d.ms)
+            } else {
+                format!(" {} down  ", d.label)
+            },
             if d.ok { pal.text } else { pal.bad },
         ));
     }
@@ -330,14 +438,29 @@ fn header(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
 fn cpu_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
     let sys = &st.sys;
     let mut right = vec![b(format!("{:.0}%", sys.cpu), pct_color(sys.cpu, pal))];
-    if let Some(t) = sys.sensors.iter().find(|x| x.kind == SensorKind::Temp && x.value.is_some()) {
+    if let Some(t) = sys
+        .sensors
+        .iter()
+        .find(|x| x.kind == SensorKind::Temp && x.value.is_some())
+    {
         let v = t.value.unwrap_or(0.0);
-        right.push(s(format!(" {:.0}°C", v), pal.grad(v / t.max.unwrap_or(95.0))));
+        right.push(s(
+            format!(" {:.0}°C", v),
+            pal.grad(v / t.max.unwrap_or(95.0)),
+        ));
     }
-    if let Some(fan) = sys.sensors.iter().find(|x| x.kind == SensorKind::Fan && x.value.is_some()) {
+    if let Some(fan) = sys
+        .sensors
+        .iter()
+        .find(|x| x.kind == SensorKind::Fan && x.value.is_some())
+    {
         right.push(s(format!(" {:.0}rpm", fan.value.unwrap_or(0.0)), pal.sub));
     }
-    let title = if sys.cpu_model.is_empty() { "cpu".to_string() } else { format!("cpu {}", cut(&sys.cpu_model, 28)) };
+    let title = if sys.cpu_model.is_empty() {
+        "cpu".to_string()
+    } else {
+        format!("cpu {}", cut(&sys.cpu_model, 28))
+    };
     let blk = boxed(&title, right, pal);
     let inner = blk.inner(area);
     f.render_widget(blk, area);
@@ -360,16 +483,33 @@ fn cpu_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
         let l = &mut lines[row];
         l.push(s(format!("{:>2} ", i), pal.muted));
         l.extend(meter(7, u / 100.0, pal));
-        l.push(s(format!("{:>4} ", format!("{:.0}%", u)), pct_color(*u, pal)));
+        l.push(s(
+            format!("{:>4} ", format!("{:.0}%", u)),
+            pct_color(*u, pal),
+        ));
     }
-    f.render_widget(Paragraph::new(lines.into_iter().map(Line::from).collect::<Vec<_>>()), c);
+    f.render_widget(
+        Paragraph::new(lines.into_iter().map(Line::from).collect::<Vec<_>>()),
+        c,
+    );
 }
 
 fn mem_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
     let sys = &st.sys;
     let used = sys.mem_total.saturating_sub(sys.mem_avail);
-    let frac = if sys.mem_total > 0 { used as f64 / sys.mem_total as f64 } else { 0.0 };
-    let blk = boxed("mem", vec![s(format!("{} / {}", bytes(used as f64), bytes(sys.mem_total as f64)), pal.sub)], pal);
+    let frac = if sys.mem_total > 0 {
+        used as f64 / sys.mem_total as f64
+    } else {
+        0.0
+    };
+    let blk = boxed(
+        "mem",
+        vec![s(
+            format!("{} / {}", bytes(used as f64), bytes(sys.mem_total as f64)),
+            pal.sub,
+        )],
+        pal,
+    );
     let inner = blk.inner(area);
     f.render_widget(blk, area);
     let w = inner.width as usize;
@@ -377,7 +517,10 @@ fn mem_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
     let mut lines = Vec::new();
     let mut l = vec![s("used ", pal.muted)];
     l.extend(meter(bar, frac, pal));
-    l.push(s(format!("{:>5}", format!("{:.0}%", frac * 100.0)), pct_color(frac * 100.0, pal)));
+    l.push(s(
+        format!("{:>5}", format!("{:.0}%", frac * 100.0)),
+        pct_color(frac * 100.0, pal),
+    ));
     lines.push(Line::from(l));
     lines.push(Line::from(vec![
         s("avail ", pal.muted),
@@ -397,7 +540,10 @@ fn mem_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
         .sensors
         .iter()
         .map(|x| match (x.kind, x.value) {
-            (SensorKind::Temp, Some(v)) => s(format!("{} {:.0}° ", x.label, v), pal.grad(v / x.max.unwrap_or(95.0))),
+            (SensorKind::Temp, Some(v)) => s(
+                format!("{} {:.0}° ", x.label, v),
+                pal.grad(v / x.max.unwrap_or(95.0)),
+            ),
             (SensorKind::Fan, Some(v)) => s(format!("{} {:.0} ", x.label, v), pal.sub),
             (_, None) => s(format!("{} ? ", x.label), pal.muted),
         })
@@ -426,18 +572,30 @@ fn gpu_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
         let blk = boxed("gpu", vec![], pal);
         let inner = blk.inner(area);
         f.render_widget(blk, area);
-        let msg = st.errors.get("gpu").cloned().unwrap_or_else(|| "no GPU".into());
+        let msg = st
+            .errors
+            .get("gpu")
+            .cloned()
+            .unwrap_or_else(|| "no GPU".into());
         f.render_widget(Paragraph::new(s(msg, pal.muted)), inner);
         return;
     };
-    let blk = boxed(&format!("gpu {}", cut(&g.name, 20)), vec![b(format!("{:.0}%", g.util), pct_color(g.util, pal))], pal);
+    let blk = boxed(
+        &format!("gpu {}", cut(&g.name, 20)),
+        vec![b(format!("{:.0}%", g.util), pct_color(g.util, pal))],
+        pal,
+    );
     let inner = blk.inner(area);
     f.render_widget(blk, area);
     let w = inner.width as usize;
     let bar = w.saturating_sub(11).max(4);
     let mut lines = Vec::new();
     let mut l = vec![s("vram ", pal.muted)];
-    let vf = if g.mem_total > 0 { g.mem_used as f64 / g.mem_total as f64 } else { 0.0 };
+    let vf = if g.mem_total > 0 {
+        g.mem_used as f64 / g.mem_total as f64
+    } else {
+        0.0
+    };
     l.extend(meter(bar, vf, pal));
     l.push(s(format!("{:>5}", bytes(g.mem_used as f64)), pal.text));
     lines.push(Line::from(l));
@@ -455,7 +613,14 @@ fn gpu_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
     {
         let lim = ld.limits.nvenc_sessions.unwrap_or(0.0);
         l.push(s("sessions ", pal.muted));
-        l.push(s(format!("{sess:.0}/{lim:.0}"), if lim > 0.0 && sess >= lim { pal.bad } else { pal.text }));
+        l.push(s(
+            format!("{sess:.0}/{lim:.0}"),
+            if lim > 0.0 && sess >= lim {
+                pal.bad
+            } else {
+                pal.text
+            },
+        ));
     }
     if !l.is_empty() {
         lines.push(Line::from(l));
@@ -488,11 +653,21 @@ fn gpu_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
 fn services_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &mut Ui) {
     let pal = ui.pal;
     let up = st.units.iter().filter(|u| u.active == "active").count();
-    let blk = boxed("services", vec![s(format!("{up}/{} up", cfg.services.len()), pal.sub)], pal);
+    let blk = boxed(
+        "services",
+        vec![s(format!("{up}/{} up", cfg.services.len()), pal.sub)],
+        pal,
+    );
     let inner = blk.inner(area);
     f.render_widget(blk, area);
     // columns in display order: (id, width, header, priority: lower = kept longer when narrow)
-    let name_w = cfg.services.iter().map(|x| x.name.chars().count()).max().unwrap_or(8).clamp(8, 24) as u16;
+    let name_w = cfg
+        .services
+        .iter()
+        .map(|x| x.name.chars().count())
+        .max()
+        .unwrap_or(8)
+        .clamp(8, 24) as u16;
     let all: [(&str, u16, &str, u8); 10] = [
         ("dot", 1, "", 0),
         ("name", name_w, "service", 0),
@@ -508,7 +683,12 @@ fn services_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &mut Ui
     let spacing = if inner.width >= 100 { 2 } else { 1 };
     let mut keep: Vec<bool> = vec![true; all.len()];
     let fits = |keep: &[bool]| -> bool {
-        let cols: Vec<u16> = all.iter().zip(keep).filter(|(_, k)| **k).map(|(c, _)| c.1).collect();
+        let cols: Vec<u16> = all
+            .iter()
+            .zip(keep)
+            .filter(|(_, k)| **k)
+            .map(|(c, _)| c.1)
+            .collect();
         cols.iter().sum::<u16>() + spacing * cols.len().saturating_sub(1) as u16 <= inner.width
     };
     for prio in (1..=8).rev() {
@@ -521,7 +701,12 @@ fn services_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &mut Ui
             }
         }
     }
-    let cols: Vec<&(&str, u16, &str, u8)> = all.iter().zip(&keep).filter(|(_, k)| **k).map(|(c, _)| c).collect();
+    let cols: Vec<&(&str, u16, &str, u8)> = all
+        .iter()
+        .zip(&keep)
+        .filter(|(_, k)| **k)
+        .map(|(c, _)| c)
+        .collect();
     let header: Vec<Cell> = cols.iter().map(|c| Cell::from(s(c.2, pal.muted))).collect();
     let rows: Vec<Row> = cfg
         .services
@@ -548,10 +733,17 @@ fn services_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &mut Ui
                 match p {
                     Some(p) if p.ok => Cell::from(Line::from(vec![
                         s(format!("{} ", p.code), pal.ok),
-                        s(format!("{:.0}ms", p.ms), if p.ms > 1500.0 { pal.warn } else { pal.sub }),
+                        s(
+                            format!("{:.0}ms", p.ms),
+                            if p.ms > 1500.0 { pal.warn } else { pal.sub },
+                        ),
                     ])),
                     Some(p) => Cell::from(s(
-                        if p.code > 0 { format!("{} {:.0}ms", p.code, p.ms) } else { cut(p.err.as_deref().unwrap_or("down"), 10) },
+                        if p.code > 0 {
+                            format!("{} {:.0}ms", p.code, p.ms)
+                        } else {
+                            cut(p.err.as_deref().unwrap_or("down"), 10)
+                        },
                         pal.bad,
                     )),
                     None if configured => Cell::from(s("…", pal.muted)),
@@ -565,17 +757,31 @@ fn services_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &mut Ui
                     "name" => Cell::from(s(svc.name.clone(), pal.text)),
                     "state" => Cell::from(s(state.clone(), state_c)),
                     "up" => Cell::from(s(
-                        if u.active == "active" { u.since.map(fmt::ago).unwrap_or_default() } else { String::new() },
+                        if u.active == "active" {
+                            u.since.map(fmt::ago).unwrap_or_default()
+                        } else {
+                            String::new()
+                        },
                         pal.sub,
                     )),
                     "cpu" => Cell::from(s(
                         u.cpu.map(|c| format!("{c:.1}%")).unwrap_or_default(),
                         u.cpu.map(|c| pct_color(c / 2.0, pal)).unwrap_or(pal.muted),
                     )),
-                    "mem" => Cell::from(s(u.mem.map(|m| bytes(m as f64)).unwrap_or_default(), pal.text)),
-                    "tasks" => Cell::from(s(u.tasks.map(|t| t.to_string()).unwrap_or_default(), pal.sub)),
+                    "mem" => Cell::from(s(
+                        u.mem.map(|m| bytes(m as f64)).unwrap_or_default(),
+                        pal.text,
+                    )),
+                    "tasks" => Cell::from(s(
+                        u.tasks.map(|t| t.to_string()).unwrap_or_default(),
+                        pal.sub,
+                    )),
                     "restarts" => Cell::from(s(
-                        if u.restarts > 0 { u.restarts.to_string() } else { String::new() },
+                        if u.restarts > 0 {
+                            u.restarts.to_string()
+                        } else {
+                            String::new()
+                        },
                         pal.warn,
                     )),
                     "local" => probe_cell(&u.probe, svc.probe.is_some()),
@@ -598,7 +804,12 @@ fn net_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
     let sys = &st.sys;
     let main = sys.nets.first();
     let right = main
-        .map(|n| vec![s(n.name.clone(), pal.sub), s(if n.up { "" } else { " down" }, pal.bad)])
+        .map(|n| {
+            vec![
+                s(n.name.clone(), pal.sub),
+                s(if n.up { "" } else { " down" }, pal.bad),
+            ]
+        })
         .unwrap_or_default();
     let blk = boxed("net", right, pal);
     let inner = blk.inner(area);
@@ -621,18 +832,35 @@ fn net_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
         lines.push(Line::from(vec![
             dot(Some(t.connections > 0), pal),
             s(" tunnel     ", pal.text),
-            s(format!("{}/{} ", t.connections, t.expected), if ok { pal.ok } else { pal.warn }),
+            s(
+                format!("{}/{} ", t.connections, t.expected),
+                if ok { pal.ok } else { pal.warn },
+            ),
             s(cut(&t.edges.join(" "), 24), pal.sub),
         ]));
         lines.push(Line::from(vec![
             s("  ", pal.muted),
             s(format!("{:.1} req/s ", t.req_rate), pal.text),
-            s(format!("{:.2} err/s ", t.err_rate), if t.err_rate > 0.5 { pal.warn } else { pal.muted }),
+            s(
+                format!("{:.2} err/s ", t.err_rate),
+                if t.err_rate > 0.5 {
+                    pal.warn
+                } else {
+                    pal.muted
+                },
+            ),
             s(format!("{:.0} open", t.concurrent), pal.muted),
         ]));
     } else if cfg.cloudflared.is_some() {
-        let e = st.errors.get("tunnel").cloned().unwrap_or_else(|| "waiting".into());
-        lines.push(Line::from(vec![dot(Some(false), pal), s(format!(" tunnel {}", cut(&e, 30)), pal.bad)]));
+        let e = st
+            .errors
+            .get("tunnel")
+            .cloned()
+            .unwrap_or_else(|| "waiting".into());
+        lines.push(Line::from(vec![
+            dot(Some(false), pal),
+            s(format!(" tunnel {}", cut(&e, 30)), pal.bad),
+        ]));
     }
     if !st.ports.is_empty() {
         let mut l = vec![s("  clients ", pal.muted)];
@@ -641,7 +869,10 @@ fn net_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
                 l.push(s(" · ", pal.line));
             }
             l.push(s(format!("{label} "), pal.sub));
-            l.push(s(n.to_string(), if *n > 0 { pal.accent } else { pal.muted }));
+            l.push(s(
+                n.to_string(),
+                if *n > 0 { pal.accent } else { pal.muted },
+            ));
         }
         lines.push(Line::from(l));
     }
@@ -651,9 +882,18 @@ fn net_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
 
     if let Some(n) = main {
         // one shared scale so up and down compare honestly; floor at 1 Mbit/s to keep idle flat
-        let peak = n.rx_hist.iter().chain(n.tx_hist.iter()).copied().fold(125_000.0, f64::max);
+        let peak = n
+            .rx_hist
+            .iter()
+            .chain(n.tx_hist.iter())
+            .copied()
+            .fold(125_000.0, f64::max);
         let half = g.height / 2;
-        let [gd, gu] = Layout::vertical([Constraint::Length(g.height - half), Constraint::Length(half)]).areas(g);
+        let [gd, gu] = Layout::vertical([
+            Constraint::Length(g.height - half),
+            Constraint::Length(half),
+        ])
+        .areas(g);
         graph(f, gd, &n.rx_hist, peak, false, pal, true);
         graph(f, gu, &n.tx_hist, peak, true, pal, true);
         let label = |dir: &str, now: f64, total: u64, c: Color| {
@@ -664,11 +904,18 @@ fn net_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
                 s(format!("  total {}", bytes(total as f64)), pal.muted),
             ])
         };
-        f.render_widget(Paragraph::new(label("↓", n.rx, n.rx_total, pal.accent)), Rect { height: 1, ..gd });
+        f.render_widget(
+            Paragraph::new(label("↓", n.rx, n.rx_total, pal.accent)),
+            Rect { height: 1, ..gd },
+        );
         if gu.height > 0 {
             f.render_widget(
                 Paragraph::new(label("↑", n.tx, n.tx_total, pal.accent2)),
-                Rect { y: gu.y + gu.height - 1, height: 1, ..gu },
+                Rect {
+                    y: gu.y + gu.height - 1,
+                    height: 1,
+                    ..gu
+                },
             );
         }
     }
@@ -698,18 +945,31 @@ fn lilin_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
     let w = inner.width as usize;
     let mut lines: Vec<Line> = Vec::new();
     let Some(ld) = load else {
-        let e = st.errors.get("lilin").cloned().unwrap_or_else(|| "connecting…".into());
+        let e = st
+            .errors
+            .get("lilin")
+            .cloned()
+            .unwrap_or_else(|| "connecting…".into());
         f.render_widget(Paragraph::new(s(e, pal.bad)), inner);
         return;
     };
     let now_ms = fmt::now() as f64 * 1000.0;
     for x in &ld.streams {
-        let struggling = x.waiting || x.behind || x.needs.is_some_and(|n| x.rate > 0.0 && x.rate < n * 0.9);
-        let mark = if x.waiting { s("‖", pal.muted) } else if struggling { s("▶", pal.warn) } else { s("▶", pal.ok) };
+        let struggling =
+            x.waiting || x.behind || x.needs.is_some_and(|n| x.rate > 0.0 && x.rate < n * 0.9);
+        let mark = if x.waiting {
+            s("‖", pal.muted)
+        } else if struggling {
+            s("▶", pal.warn)
+        } else {
+            s("▶", pal.ok)
+        };
         let tail = format!(
             "{} {}",
             lpad(&rate(x.rate), 9),
-            x.since.map(|t| lpad(&dur((now_ms - t) / 1000.0), 6)).unwrap_or_default()
+            x.since
+                .map(|t| lpad(&dur((now_ms - t) / 1000.0), 6))
+                .unwrap_or_default()
         );
         let where_ = if x.place == "lan" { "lan" } else { "net" };
         let name_w = 11;
@@ -723,7 +983,10 @@ fn lilin_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
         ]));
     }
     for j in &ld.jobs {
-        let age = j.started.map(|t| dur((now_ms - t) / 1000.0)).unwrap_or_default();
+        let age = j
+            .started
+            .map(|t| dur((now_ms - t) / 1000.0))
+            .unwrap_or_default();
         let enc = j.encoder.clone().unwrap_or_default();
         lines.push(Line::from(vec![
             s("◇ ", pal.accent2),
@@ -737,11 +1000,17 @@ fn lilin_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
     }
     let mut extra: Vec<Line> = Vec::new();
     for warn in &ld.warnings {
-        extra.push(Line::from(vec![s("! ", pal.warn), s(cut(warn, w.saturating_sub(2)), pal.warn)]));
+        extra.push(Line::from(vec![
+            s("! ", pal.warn),
+            s(cut(warn, w.saturating_sub(2)), pal.warn),
+        ]));
     }
     if let Some(sum) = lilin.and_then(|l| l.summary.as_ref()) {
         for i in &sum.issues {
-            extra.push(Line::from(vec![s("! ", pal.bad), s(cut(i, w.saturating_sub(2)), pal.bad)]));
+            extra.push(Line::from(vec![
+                s("! ", pal.bad),
+                s(cut(i, w.saturating_sub(2)), pal.bad),
+            ]));
         }
         if !sum.machines.is_empty() || !sum.away.is_empty() {
             let mut l = vec![s("house ", pal.muted)];
@@ -753,22 +1022,44 @@ fn lilin_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
                 l.push(s("○ ", pal.muted));
                 l.push(s(format!("{m}  "), pal.muted));
             }
-            l.push(s(format!("  lan {} · net {}", ld.lan.streams as u64, rate(ld.internet.streams)), pal.muted));
+            l.push(s(
+                format!(
+                    "  lan {} · net {}",
+                    ld.lan.streams as u64,
+                    rate(ld.internet.streams)
+                ),
+                pal.muted,
+            ));
             extra.push(Line::from(l));
         }
     }
     // fill leftover space with what just ended
     let room = (inner.height as usize).saturating_sub(lines.len() + extra.len());
     if room >= 2 {
-        let recent: Vec<_> = ld.recent.iter().filter(|r| r.end.is_some()).take(room - 1).collect();
+        let recent: Vec<_> = ld
+            .recent
+            .iter()
+            .filter(|r| r.end.is_some())
+            .take(room - 1)
+            .collect();
         if !recent.is_empty() {
             lines.push(Line::from(s("recent", pal.muted)));
             for r in recent {
-                let ago = r.end.map(|e| dur((now_ms - e) / 1000.0)).unwrap_or_default();
+                let ago = r
+                    .end
+                    .map(|e| dur((now_ms - e) / 1000.0))
+                    .unwrap_or_default();
                 let who = r.who.clone().or_else(|| r.kind.clone()).unwrap_or_default();
                 let bad = r.ok == Some(false);
                 lines.push(Line::from(vec![
-                    s(if r.kind_of == "job" { "  ◇ " } else { "  ▸ " }, if bad { pal.bad } else { pal.line }),
+                    s(
+                        if r.kind_of == "job" {
+                            "  ◇ "
+                        } else {
+                            "  ▸ "
+                        },
+                        if bad { pal.bad } else { pal.line },
+                    ),
                     s(format!("{} ", pad(&who, 11)), pal.sub),
                     s(pad(&r.label, w.saturating_sub(25)), pal.muted),
                     s(lpad(&ago, 7), pal.muted),
@@ -800,20 +1091,40 @@ fn torrent_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
     let mut lines: Vec<Line> = Vec::new();
     if let Some(v) = &st.vpn {
         let sl = v.server_load.clone().unwrap_or_default();
-        let name = sl.server.clone().or(v.server.clone()).unwrap_or_else(|| "?".into());
-        let mut l = vec![dot(Some(v.ok), pal), s(format!(" {} ", v.name.clone().unwrap_or_else(|| "vpn".into())), pal.text), b(name.clone(), pal.accent)];
+        let name = sl
+            .server
+            .clone()
+            .or(v.server.clone())
+            .unwrap_or_else(|| "?".into());
+        let mut l = vec![
+            dot(Some(v.ok), pal),
+            s(
+                format!(" {} ", v.name.clone().unwrap_or_else(|| "vpn".into())),
+                pal.text,
+            ),
+            b(name.clone(), pal.accent),
+        ];
         if let Some(p) = sl.load_pct {
             l.push(s(format!(" load {p:.0}%"), pal.grad(p / 100.0)));
         }
         if let Some(h) = v.handshake_age_s {
-            l.push(s(format!(" hs {}", dur(h)), if h > 180.0 { pal.bad } else { pal.sub }));
+            l.push(s(
+                format!(" hs {}", dur(h)),
+                if h > 180.0 { pal.bad } else { pal.sub },
+            ));
         }
         lines.push(Line::from(l));
         if let Some(e) = &v.exit {
             lines.push(Line::from(vec![
                 s("  exit ", pal.muted),
-                s(e.ip.clone().unwrap_or_default(), if e.ok { pal.text } else { pal.bad }),
-                s(format!(" {}", e.country.clone().unwrap_or_default()), pal.sub),
+                s(
+                    e.ip.clone().unwrap_or_default(),
+                    if e.ok { pal.text } else { pal.bad },
+                ),
+                s(
+                    format!(" {}", e.country.clone().unwrap_or_default()),
+                    pal.sub,
+                ),
                 s(
                     match (&sl.best, sl.free_mbit) {
                         (Some(best), _) if *best != name => format!("  best {best}"),
@@ -824,20 +1135,47 @@ fn torrent_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
             ]));
         }
         for p in v.problems.iter().chain(v.leaks.iter()) {
-            let t = p.as_str().map(str::to_string).unwrap_or_else(|| p.to_string());
-            lines.push(Line::from(vec![s("! ", pal.bad), s(cut(&t, w.saturating_sub(2)), pal.bad)]));
+            let t = p
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| p.to_string());
+            lines.push(Line::from(vec![
+                s("! ", pal.bad),
+                s(cut(&t, w.saturating_sub(2)), pal.bad),
+            ]));
         }
     } else if cfg.vpn.is_some() {
-        let e = st.errors.get("vpn").cloned().unwrap_or_else(|| "no status yet".into());
-        lines.push(Line::from(vec![dot(Some(false), pal), s(format!(" {}", cut(&e, w.saturating_sub(2))), pal.bad)]));
+        let e = st
+            .errors
+            .get("vpn")
+            .cloned()
+            .unwrap_or_else(|| "no status yet".into());
+        lines.push(Line::from(vec![
+            dot(Some(false), pal),
+            s(format!(" {}", cut(&e, w.saturating_sub(2))), pal.bad),
+        ]));
     }
     if let Some(q) = &st.qbit {
         let mut l = vec![
             s("qbt ", pal.muted),
-            s(q.status.clone(), if q.status == "connected" { pal.ok } else { pal.warn }),
+            s(
+                q.status.clone(),
+                if q.status == "connected" {
+                    pal.ok
+                } else {
+                    pal.warn
+                },
+            ),
             s(format!("  dht {}", q.dht), pal.muted),
         ];
-        l.push(s(format!("  ↓{} ↑{}", bytes(q.dl_total as f64), bytes(q.up_total as f64)), pal.muted));
+        l.push(s(
+            format!(
+                "  ↓{} ↑{}",
+                bytes(q.dl_total as f64),
+                bytes(q.up_total as f64)
+            ),
+            pal.muted,
+        ));
         lines.push(Line::from(l));
         let mut l = vec![s("    ", pal.muted)];
         if q.counts.is_empty() {
@@ -858,7 +1196,15 @@ fn torrent_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
         for t in &q.torrents {
             let pct = t.progress * 100.0;
             let tail = if t.dl > 0.0 {
-                format!("{} {}", lpad(&rate(t.dl), 8), if t.eta > 0 && t.eta < 8_640_000 { lpad(&dur(t.eta as f64), 6) } else { "      ".into() })
+                format!(
+                    "{} {}",
+                    lpad(&rate(t.dl), 8),
+                    if t.eta > 0 && t.eta < 8_640_000 {
+                        lpad(&dur(t.eta as f64), 6)
+                    } else {
+                        "      ".into()
+                    }
+                )
             } else if t.up > 0.0 {
                 format!("↑{} {:>6}", lpad(&rate(t.up), 8), "")
             } else {
@@ -868,19 +1214,36 @@ fn torrent_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
             let mut l = vec![s(pad(&t.name, name_w), pal.text), s(" ", pal.text)];
             l.extend(meter(5, t.progress, pal));
             l.push(s(format!("{:>4} ", format!("{pct:.0}%")), pal.sub));
-            l.push(s(tail, if t.state == "error" || t.state == "stalledDL" { pal.warn } else { pal.sub }));
+            l.push(s(
+                tail,
+                if t.state == "error" || t.state == "stalledDL" {
+                    pal.warn
+                } else {
+                    pal.sub
+                },
+            ));
             lines.push(Line::from(l));
         }
         if q.torrents.is_empty() && !q.counts.is_empty() {
             lines.push(Line::from(s("    nothing active", pal.muted)));
         }
     } else if cfg.qbittorrent.is_some() {
-        let e = st.errors.get("qbittorrent").cloned().unwrap_or_else(|| "connecting…".into());
-        lines.push(Line::from(s(format!("qbt {}", cut(&e, w.saturating_sub(4))), pal.bad)));
+        let e = st
+            .errors
+            .get("qbittorrent")
+            .cloned()
+            .unwrap_or_else(|| "connecting…".into());
+        lines.push(Line::from(s(
+            format!("qbt {}", cut(&e, w.saturating_sub(4))),
+            pal.bad,
+        )));
     } else if let Some(vq) = st.vpn.as_ref().and_then(|v| v.qbit.as_ref()) {
         lines.push(Line::from(vec![
             s("qbt ", pal.muted),
-            s(vq.connection.clone().unwrap_or_default(), if vq.reachable { pal.ok } else { pal.bad }),
+            s(
+                vq.connection.clone().unwrap_or_default(),
+                if vq.reachable { pal.ok } else { pal.bad },
+            ),
         ]));
     }
     f.render_widget(Paragraph::new(lines), inner);
@@ -894,7 +1257,10 @@ fn disks_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
     let mut lines = Vec::new();
     for d in &st.sys.disks {
         if !d.mounted || d.total == 0 {
-            lines.push(Line::from(vec![s(pad(&d.label, 8), pal.text), s(" not mounted", pal.bad)]));
+            lines.push(Line::from(vec![
+                s(pad(&d.label, 8), pal.text),
+                s(" not mounted", pal.bad),
+            ]));
             lines.push(Line::from(s(format!("  {}", d.path), pal.muted)));
             continue;
         }
@@ -902,15 +1268,28 @@ fn disks_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
         let mut l = vec![s(pad(&d.label, 8), pal.text)];
         let bar = w.saturating_sub(8 + 12).max(3);
         l.extend(meter(bar, used, pal));
-        l.push(s(format!("{:>4}", format!("{:.0}%", used * 100.0)), pct_color(used * 100.0, pal)));
+        l.push(s(
+            format!("{:>4}", format!("{:.0}%", used * 100.0)),
+            pct_color(used * 100.0, pal),
+        ));
         l.push(s(format!("{:>7}", bytes(d.avail as f64)), pal.sub));
         lines.push(Line::from(l));
         let mut l = vec![
             s(format!("  {} ", pad(&d.device, 9)), pal.muted),
             s("r ", pal.muted),
-            s(pad(&rate(d.read), 8), if d.read > 0.0 { pal.accent } else { pal.muted }),
+            s(
+                pad(&rate(d.read), 8),
+                if d.read > 0.0 { pal.accent } else { pal.muted },
+            ),
             s("w ", pal.muted),
-            s(pad(&rate(d.write), 8), if d.write > 0.0 { pal.accent2 } else { pal.muted }),
+            s(
+                pad(&rate(d.write), 8),
+                if d.write > 0.0 {
+                    pal.accent2
+                } else {
+                    pal.muted
+                },
+            ),
         ];
         if d.busy >= 1.0 {
             l.push(s(format!("{:.0}% ", d.busy), pct_color(d.busy, pal)));
@@ -936,11 +1315,17 @@ fn timers_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
         } else if ts.running {
             (pal.accent2, "running".to_string())
         } else if ts.result == "success" || ts.result.is_empty() {
-            (pal.ok, ts.last.map(fmt::stamp).unwrap_or_else(|| "never".into()))
+            (
+                pal.ok,
+                ts.last.map(fmt::stamp).unwrap_or_else(|| "never".into()),
+            )
         } else {
             (pal.bad, ts.result.clone())
         };
-        let next = ts.next.map(|n| format!("in {}", dur((n - fmt::now()) as f64))).unwrap_or_default();
+        let next = ts
+            .next
+            .map(|n| format!("in {}", dur((n - fmt::now()) as f64)))
+            .unwrap_or_default();
         let name_w = w.saturating_sub(2 + 12 + 9);
         lines.push(Line::from(vec![
             s("● ", c),
@@ -956,7 +1341,16 @@ fn timers_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
             lines.push(Line::from(vec![
                 s("▣ ", if up && healthy { pal.ok } else { pal.bad }),
                 s(pad(name, w.saturating_sub(2 + 14)), pal.text),
-                s(lpad(&status.replace(" hours", "h").replace(" minutes", "m").replace("About an hour", "1h"), 14), pal.muted),
+                s(
+                    lpad(
+                        &status
+                            .replace(" hours", "h")
+                            .replace(" minutes", "m")
+                            .replace("About an hour", "1h"),
+                        14,
+                    ),
+                    pal.muted,
+                ),
             ]));
         }
     }
@@ -964,23 +1358,41 @@ fn timers_box(f: &mut Frame, area: Rect, st: &State, cfg: &Config, pal: Pal) {
 }
 
 fn procs_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
-    let blk = boxed("top", vec![s(format!("{} tasks", st.sys.tasks), pal.muted)], pal);
+    let blk = boxed(
+        "top",
+        vec![s(format!("{} tasks", st.sys.tasks), pal.muted)],
+        pal,
+    );
     let inner = blk.inner(area);
     f.render_widget(blk, area);
     let w = inner.width as usize;
     let mut lines = vec![Line::from(vec![
         s(lpad("pid", 7), pal.muted),
-        s(format!(" {}", pad("name", w.saturating_sub(7 + 1 + 6 + 6 + 12))), pal.muted),
+        s(
+            format!(" {}", pad("name", w.saturating_sub(7 + 1 + 6 + 6 + 12))),
+            pal.muted,
+        ),
         s(pad("unit", 12), pal.muted),
         s(lpad("cpu", 6), pal.muted),
         s(lpad("mem", 6), pal.muted),
     ])];
-    for p in st.sys.procs.iter().take(inner.height.saturating_sub(1) as usize) {
+    for p in st
+        .sys
+        .procs
+        .iter()
+        .take(inner.height.saturating_sub(1) as usize)
+    {
         lines.push(Line::from(vec![
             s(lpad(&p.pid.to_string(), 7), pal.muted),
-            s(format!(" {}", pad(&p.name, w.saturating_sub(7 + 1 + 6 + 6 + 12))), pal.text),
+            s(
+                format!(" {}", pad(&p.name, w.saturating_sub(7 + 1 + 6 + 6 + 12))),
+                pal.text,
+            ),
             s(pad(&p.unit, 12), pal.sub),
-            s(lpad(&format!("{:.1}", p.cpu), 6), pct_color(p.cpu / 2.0, pal)),
+            s(
+                lpad(&format!("{:.1}", p.cpu), 6),
+                pct_color(p.cpu / 2.0, pal),
+            ),
             s(lpad(&bytes(p.rss as f64), 6), pal.sub),
         ]));
     }
@@ -1006,7 +1418,10 @@ fn journal_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
             let c = if j.prio <= 2 { pal.bad } else { pal.text };
             let stamp = fmt::stamp(j.at);
             let head = format!("{} {} ", lpad(&stamp, 11), pad(&j.unit, 14));
-            Line::from(vec![s(head.clone(), pal.muted), s(cut(&j.msg, w.saturating_sub(head.chars().count())), c)])
+            Line::from(vec![
+                s(head.clone(), pal.muted),
+                s(cut(&j.msg, w.saturating_sub(head.chars().count())), c),
+            ])
         })
         .collect();
     f.render_widget(Paragraph::new(lines), inner);
@@ -1014,7 +1429,12 @@ fn journal_box(f: &mut Frame, area: Rect, st: &State, pal: Pal) {
 
 fn footer(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &Ui) {
     let pal = ui.pal;
-    let key = |k: &str, what: &str| vec![b(format!(" {k}"), pal.accent), s(format!(" {what} "), pal.muted)];
+    let key = |k: &str, what: &str| {
+        vec![
+            b(format!(" {k}"), pal.accent),
+            s(format!(" {what} "), pal.muted),
+        ]
+    };
     let mut l: Vec<Span> = Vec::new();
     if let Some(p) = &ui.pending {
         let (verb, i) = match p {
@@ -1051,12 +1471,22 @@ fn footer(f: &mut Frame, area: Rect, st: &State, cfg: &Config, ui: &Ui) {
 fn help(f: &mut Frame, area: Rect, pal: Pal) {
     let w = 58.min(area.width);
     let h = 16.min(area.height);
-    let r = Rect { x: area.x + (area.width - w) / 2, y: area.y + (area.height - h) / 2, width: w, height: h };
+    let r = Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height - h) / 2,
+        width: w,
+        height: h,
+    };
     f.render_widget(ratatui::widgets::Clear, r);
     let blk = boxed("help", vec![], pal);
     let inner = blk.inner(r);
     f.render_widget(blk, r);
-    let row = |k: &str, t: &str| Line::from(vec![b(format!("{:<10}", k), pal.accent), s(t.to_string(), pal.text)]);
+    let row = |k: &str, t: &str| {
+        Line::from(vec![
+            b(format!("{:<10}", k), pal.accent),
+            s(t.to_string(), pal.text),
+        ])
+    };
     let lines = vec![
         row("↑ ↓ j k", "select a service"),
         row("⏎ l", "its logs (journalctl, q to come back)"),
@@ -1069,7 +1499,10 @@ fn help(f: &mut Frame, area: Rect, pal: Pal) {
         Line::from(s("local = HTTP probe on the box, every 5 s", pal.sub)),
         Line::from(s("public = through the internet, every 30 s", pal.sub)),
         Line::from(s("mem = anonymous memory of the unit's cgroup", pal.sub)),
-        Line::from(s("system units use sudo -n (needs a sudoers rule)", pal.sub)),
+        Line::from(s(
+            "system units use sudo -n (needs a sudoers rule)",
+            pal.sub,
+        )),
     ];
     f.render_widget(Paragraph::new(lines), inner);
 }

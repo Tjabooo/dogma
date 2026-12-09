@@ -41,12 +41,19 @@ fn main() {
             },
             "--once" => once = true,
             "--wait" => {
-                wait = args.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| die("--wait needs seconds"));
+                wait = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or_else(|| die("--wait needs seconds"));
             }
             "--snapshot" => {
                 let size = args.next().unwrap_or_default();
-                let parsed = size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-                snapshot = Some(parsed.unwrap_or_else(|| die("--snapshot needs WIDTHxHEIGHT, e.g. 200x55")));
+                let parsed = size
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                snapshot = Some(
+                    parsed.unwrap_or_else(|| die("--snapshot needs WIDTHxHEIGHT, e.g. 200x55")),
+                );
             }
             "--example" => {
                 print!("{}", include_str!("../config.example.toml"));
@@ -66,7 +73,10 @@ fn main() {
     let cfg = if path.exists() {
         config::load(&path).unwrap_or_else(|e| die(&e))
     } else {
-        eprintln!("dogma: no config at {} (showing the machine only; `dogma --example` prints one)", path.display());
+        eprintln!(
+            "dogma: no config at {} (showing the machine only; `dogma --example` prints one)",
+            path.display()
+        );
         std::thread::sleep(Duration::from_millis(800));
         let mut c: Config = toml::from_str("").unwrap_or_default();
         c.refresh_ms = 1000;
@@ -76,7 +86,11 @@ fn main() {
     };
 
     let state = Arc::new(Mutex::new(State::default()));
-    state.lock().unwrap().units.resize(cfg.services.len(), Default::default());
+    state
+        .lock()
+        .unwrap()
+        .units
+        .resize(cfg.services.len(), Default::default());
     sys::spawn(cfg.clone(), state.clone());
     units::spawn(cfg.clone(), state.clone());
     remote::spawn(cfg.clone(), state.clone());
@@ -99,7 +113,8 @@ fn main() {
 /// One frame drawn off-screen, emitted as 24-bit ANSI.
 fn render_snapshot(st: &State, cfg: &Config, w: u16, h: u16) -> String {
     use ratatui::style::{Color, Modifier};
-    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).expect("test backend");
+    let mut term =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).expect("test backend");
     let mut ui = Ui::new(cfg);
     let _ = term.draw(|f| ui::draw(f, st, cfg, &mut ui));
     let buf = term.backend().buffer();
@@ -148,7 +163,9 @@ fn run_tui(cfg: &Config, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
             drop(st);
             last = Instant::now();
         }
-        let wait = tick.saturating_sub(last.elapsed()).max(Duration::from_millis(10));
+        let wait = tick
+            .saturating_sub(last.elapsed())
+            .max(Duration::from_millis(10));
         if !event::poll(wait)? {
             continue;
         }
@@ -181,19 +198,32 @@ fn run_tui(cfg: &Config, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
         let n = cfg.services.len();
         let sel = ui.table.selected().unwrap_or(0);
         match (k.code, k.modifiers) {
-            (KeyCode::Char('q') | KeyCode::Esc, _) | (KeyCode::Char('c'), KeyModifiers::CONTROL) => break Ok(()),
-            (KeyCode::Down | KeyCode::Char('j'), _) if n > 0 => ui.table.select(Some((sel + 1) % n)),
-            (KeyCode::Up | KeyCode::Char('k'), _) if n > 0 => ui.table.select(Some((sel + n - 1) % n)),
+            (KeyCode::Char('q') | KeyCode::Esc, _)
+            | (KeyCode::Char('c'), KeyModifiers::CONTROL) => break Ok(()),
+            (KeyCode::Down | KeyCode::Char('j'), _) if n > 0 => {
+                ui.table.select(Some((sel + 1) % n))
+            }
+            (KeyCode::Up | KeyCode::Char('k'), _) if n > 0 => {
+                ui.table.select(Some((sel + n - 1) % n))
+            }
             (KeyCode::Char('g') | KeyCode::Home, _) if n > 0 => ui.table.select(Some(0)),
             (KeyCode::Char('G') | KeyCode::End, _) if n > 0 => ui.table.select(Some(n - 1)),
             (KeyCode::Char('?'), _) => ui.help = true,
             (KeyCode::Char('r'), _) if n > 0 => ui.pending = Some(Pending::Restart(sel)),
             (KeyCode::Char('s'), _) if n > 0 => {
-                let active = state.lock().unwrap().units.get(sel).is_some_and(|u| u.active == "active");
+                let active = state
+                    .lock()
+                    .unwrap()
+                    .units
+                    .get(sel)
+                    .is_some_and(|u| u.active == "active");
                 if !active {
                     act(cfg, &mut ui, sel, "start");
                 } else if cfg.services[sel].nostop {
-                    ui.say(format!("{} is restart-only (nostop)", cfg.services[sel].name), true);
+                    ui.say(
+                        format!("{} is restart-only (nostop)", cfg.services[sel].name),
+                        true,
+                    );
                 } else {
                     ui.pending = Some(Pending::Stop(sel));
                 }
@@ -233,7 +263,10 @@ fn act(cfg: &Config, ui: &mut Ui, i: usize, verb: &str) {
         c.args(["-n", "systemctl"]);
         c
     };
-    c.args([verb, "--no-block", &svc.unit]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    c.args([verb, "--no-block", &svc.unit])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
     match c.output() {
         Ok(o) if o.status.success() => ui.say(format!("{verb}: {} queued", svc.name), false),
         Ok(o) => {
@@ -292,7 +325,10 @@ fn report(st: &State, cfg: &Config) -> String {
         let u = st.units.get(i).cloned().unwrap_or_default();
         let probe = |p: &Option<state::Probe>| match p {
             Some(p) if p.ok => format!("{} {:.0}ms", p.code, p.ms),
-            Some(p) => format!("DOWN {}", p.err.clone().unwrap_or_else(|| p.code.to_string())),
+            Some(p) => format!(
+                "DOWN {}",
+                p.err.clone().unwrap_or_else(|| p.code.to_string())
+            ),
             None => "-".into(),
         };
         let _ = writeln!(
@@ -300,16 +336,30 @@ fn report(st: &State, cfg: &Config) -> String {
             "  {} {:<18} {:<10} up {:<8} cpu {:>5}  mem {:>6}  local {:<12} public {}",
             if u.active == "active" { "ok " } else { "BAD" },
             svc.name,
-            if u.sub.is_empty() { u.active.clone() } else { u.sub.clone() },
+            if u.sub.is_empty() {
+                u.active.clone()
+            } else {
+                u.sub.clone()
+            },
             u.since.map(fmt::ago).unwrap_or_else(|| "-".into()),
-            u.cpu.map(|c| format!("{c:.1}%")).unwrap_or_else(|| "-".into()),
-            u.mem.map(|m| fmt::bytes(m as f64)).unwrap_or_else(|| "-".into()),
+            u.cpu
+                .map(|c| format!("{c:.1}%"))
+                .unwrap_or_else(|| "-".into()),
+            u.mem
+                .map(|m| fmt::bytes(m as f64))
+                .unwrap_or_else(|| "-".into()),
             probe(&u.probe),
             probe(&u.public)
         );
     }
     if let Some(t) = &st.tunnel {
-        let _ = writeln!(o, "\ntunnel {}/{} connections  edges {}", t.connections, t.expected, t.edges.join(" "));
+        let _ = writeln!(
+            o,
+            "\ntunnel {}/{} connections  edges {}",
+            t.connections,
+            t.expected,
+            t.edges.join(" ")
+        );
     }
     if let Some(v) = &st.vpn {
         let sl = v.server_load.clone().unwrap_or_default();
@@ -320,34 +370,84 @@ fn report(st: &State, cfg: &Config) -> String {
             sl.server.unwrap_or_default(),
             sl.load_pct.unwrap_or(0.0),
             v.handshake_age_s.unwrap_or(0.0),
-            v.exit.as_ref().and_then(|e| e.ip.clone()).unwrap_or_default()
+            v.exit
+                .as_ref()
+                .and_then(|e| e.ip.clone())
+                .unwrap_or_default()
         );
     }
     if let Some(d) = &st.dns {
-        let _ = writeln!(o, "{} {}", d.label, if d.ok { format!("{:.1} ms", d.ms) } else { format!("DOWN {}", d.err.clone().unwrap_or_default()) });
+        let _ = writeln!(
+            o,
+            "{} {}",
+            d.label,
+            if d.ok {
+                format!("{:.1} ms", d.ms)
+            } else {
+                format!("DOWN {}", d.err.clone().unwrap_or_default())
+            }
+        );
     }
     if let Some(q) = &st.qbit {
-        let _ = writeln!(o, "qbittorrent {}  down {}  up {}  {} active", q.status, fmt::rate(q.dl), fmt::rate(q.up), q.torrents.len());
+        let _ = writeln!(
+            o,
+            "qbittorrent {}  down {}  up {}  {} active",
+            q.status,
+            fmt::rate(q.dl),
+            fmt::rate(q.up),
+            q.torrents.len()
+        );
     }
     if let Some(ld) = st.lilin.as_ref().and_then(|l| l.load.as_ref()) {
-        let _ = writeln!(o, "\nlilin: {} streaming, {} jobs", ld.streams.len(), ld.jobs.len());
+        let _ = writeln!(
+            o,
+            "\nlilin: {} streaming, {} jobs",
+            ld.streams.len(),
+            ld.jobs.len()
+        );
         for x in &ld.streams {
-            let _ = writeln!(o, "  {} · {} · {} · {}", x.who, x.label, fmt::rate(x.rate), x.device);
+            let _ = writeln!(
+                o,
+                "  {} · {} · {} · {}",
+                x.who,
+                x.label,
+                fmt::rate(x.rate),
+                x.device
+            );
         }
     }
     let _ = writeln!(o, "\ndisks");
     for d in &s.disks {
-        let _ = writeln!(o, "  {:<10} {:>6} free of {:>6}  {}", d.label, fmt::bytes(d.avail as f64), fmt::bytes(d.total as f64), d.path);
+        let _ = writeln!(
+            o,
+            "  {:<10} {:>6} free of {:>6}  {}",
+            d.label,
+            fmt::bytes(d.avail as f64),
+            fmt::bytes(d.total as f64),
+            d.path
+        );
     }
     for (i, t) in cfg.timers.iter().enumerate() {
         if let Some(ts) = st.timers.get(i) {
-            let _ = writeln!(o, "timer {} last {} {}", t.name, ts.last.map(fmt::stamp).unwrap_or_else(|| "never".into()), ts.result);
+            let _ = writeln!(
+                o,
+                "timer {} last {} {}",
+                t.name,
+                ts.last.map(fmt::stamp).unwrap_or_else(|| "never".into()),
+                ts.result
+            );
         }
     }
     if !st.journal.is_empty() {
         let _ = writeln!(o, "\njournal errors (last 12 h): {}", st.journal.len());
         for j in st.journal.iter().rev().take(5) {
-            let _ = writeln!(o, "  {} {} {}", fmt::stamp(j.at), j.unit, fmt::cut(&j.msg, 100));
+            let _ = writeln!(
+                o,
+                "  {} {} {}",
+                fmt::stamp(j.at),
+                j.unit,
+                fmt::cut(&j.msg, 100)
+            );
         }
     }
     for (who, e) in &st.errors {
