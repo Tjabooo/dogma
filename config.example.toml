@@ -1,0 +1,117 @@
+# dogma config: copy to ~/.config/dogma/config.toml and edit.
+# Every section is optional; leave one out and its panel shows less.
+
+title = "HOMESERVER"        # default: the hostname in capitals
+refresh_ms = 1000
+# net_interfaces = ["eth0"] # default: the interface with the default route
+tunnels = ["wg0"]            # extra interfaces shown as one line each
+gpu = "auto"                 # auto | nvidia | amd | none
+docker = true                # list `docker ps -a` containers
+
+# ---- services: systemd units, with optional HTTP probes ----
+# scope = "system" (default) or "user". probe = local URL checked every 5 s,
+# public = URL checked every 30 s through the internet. nostop = restart only.
+[[service]]
+name = "Media server"
+unit = "media.service"
+scope = "user"
+probe = "http://127.0.0.1:8080/"
+public = "https://media.example.com/"
+
+[[service]]
+name = "AdGuard Home"
+unit = "AdGuardHome.service"
+probe = "http://127.0.0.1:80/"
+
+[[service]]
+name = "Cloudflare tunnel"
+unit = "cloudflared.service"
+nostop = true
+
+[[service]]
+name = "SSH"
+unit = "sshd.service"
+nostop = true
+
+# ---- timers: last run, its result, next run ----
+[[timer]]
+name = "backup"
+unit = "backup.timer"
+scope = "user"
+
+# ---- disks: usage, I/O (from the mount's device) and an optional temperature ----
+[[disk]]
+label = "root"
+path = "/"
+
+[[disk]]
+label = "Media"
+path = "/srv/media"
+temp = "NVMe"               # a [[sensor]] label
+
+# ---- hwmon sensors: `cat /sys/class/hwmon/*/name` lists the chips ----
+# The first temp shows in the CPU box title, the first fan next to it.
+[[sensor]]
+label = "CPU"
+hwmon = "coretemp"          # or k10temp on AMD
+input = "temp1"
+max = 95
+
+[[sensor]]
+label = "NVMe"
+hwmon = "nvme"
+input = "temp1"
+max = 75
+
+[[sensor]]
+label = "fan"
+hwmon = "nct6775"
+input = "fan1"
+
+# ---- connection counts (distinct peers on a local TCP port) ----
+[[port]]
+label = "SMB"
+port = 445
+
+[[port]]
+label = "SSH"
+port = 22
+
+# ---- DNS round trip ----
+[dns]
+server = "127.0.0.1:53"
+name = "example.com"
+label = "dns"
+
+# ---- cloudflared: run it with --metrics 127.0.0.1:20241 ----
+[cloudflared]
+metrics = "http://127.0.0.1:20241/metrics"
+connections = 4
+
+# ---- qBittorrent Web UI. Secrets can come from an env file instead of living here ----
+[qbittorrent]
+url = "http://127.0.0.1:8081"
+user = { value = "admin" }
+password = { env_file = "~/apps/media/.env", key = "QBIT_PASS" }
+
+# ---- VPN watchdog status file (Lilin's tools/torrent-vpn writes this format) ----
+# [vpn]
+# status_file = "/var/lib/torrent-vpn/status.json"
+
+# ---- Lilin (github.com/Tjabooo/lilin): live streams, jobs, house summary ----
+# [lilin]
+# url = "http://127.0.0.1:8080"
+# token = { env_file = "~/apps/lilin/.env", key = "HOUSE_TOKEN" }
+
+# ---- colours (defaults shown: the green-phosphor "dogma" palette) ----
+[theme]
+text = "#d3e2dc"
+subtext = "#9db3aa"
+muted = "#62786f"
+line = "#22332e"
+accent = "#3fe08c"
+accent2 = "#4fd6c8"
+deep = "#17a35d"
+ok = "#a3d977"
+warn = "#f5a524"
+bad = "#e5484d"

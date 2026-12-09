@@ -1,0 +1,25 @@
+[package]
+name = "dogma"
+version = "0.1.0"
+edition = "2024"
+description = "A btop-style terminal dashboard for a self-hosted home server: system, services, apps, VPN and tunnel in one screen"
+license = "MIT"
+repository = "https://github.com/Tjabooo/dogma"
+readme = "README.md"
+keywords = ["tui", "monitoring", "homelab", "systemd", "dashboard"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+ratatui = "0.30"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+ureq = "3"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
